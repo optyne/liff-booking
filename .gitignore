@@ -1,0 +1,27 @@
+# ---- 機密(絕不上傳)----
+.env
+.env.*
+!.env.example
+deploy/.htpasswd
+deploy/CREDENTIALS.txt
+
+# ---- 相依與建置產物 ----
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# ---- 執行期產物 ----
+backend/uploads/
+*.log
+.cache/
+
+# ---- 測試產物 ----
+e2e/test-results/
+e2e/playwright-report/
+coverage/
+
+# ---- 其他 ----
+.DS_Store
+.vscode/
+.idea/

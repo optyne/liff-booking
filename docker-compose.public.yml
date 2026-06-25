@@ -1,0 +1,18 @@
+# 公開 demo 加固 override:
+#   docker compose -f docker-compose.full.yml -f docker-compose.public.yml up -d
+# 需要 .env(JWT_SECRET)與 deploy/.htpasswd(由 deploy 腳本產生)。
+services:
+  backend:
+    environment:
+      JWT_SECRET: ${JWT_SECRET}
+      SEED: "1"
+
+  admin:
+    volumes:
+      - ./deploy/nginx-gated.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/.htpasswd:/etc/nginx/.htpasswd:ro
+
+  liff:
+    volumes:
+      - ./deploy/nginx-gated.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/.htpasswd:/etc/nginx/.htpasswd:ro

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+    <title>Oadpiz 線上預約</title>
+    <link rel="icon" href="/logo-mark.svg" />
+    <!-- lucide icons for <oad-icon> -->
+    <script src="https://unpkg.com/lucide@latest" onload="window.__oadIconRefresh&&window.__oadIconRefresh()"></script>
+    <script>
+      // <oad-icon name="..." size="20" stroke="2"> — renders a lucide SVG (web component)
+      (function () {
+        var SVGNS = 'http://www.w3.org/2000/svg';
+        var registry = [];
+        function pascal(n){ return n.split('-').map(function(w){ return w.charAt(0).toUpperCase()+w.slice(1); }).join(''); }
+        function build(el){
+          var n = el.getAttribute('name'); if(!n) return false;
+          var L = window.lucide; if(!L||!L.icons) return false;
+          var node = L.icons[pascal(n)]; if(!node) return false;
+          var root = el.shadowRoot; if(!root) return false;
+          var s = el.getAttribute('size')||'20'; var sw = el.getAttribute('stroke')||'2';
+          var svg = document.createElementNS(SVGNS,'svg');
+          svg.setAttribute('xmlns',SVGNS); svg.setAttribute('width',s); svg.setAttribute('height',s);
+          svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('fill','none');
+          svg.setAttribute('stroke','currentColor'); svg.setAttribute('stroke-width',sw);
+          svg.setAttribute('stroke-linecap','round'); svg.setAttribute('stroke-linejoin','round');
+          svg.style.display='block';
+          function add(parent, kids){ kids.forEach(function(ch){ var t=ch[0], at=ch[1]||{}; var c=document.createElementNS(SVGNS,t); for(var k in at){ c.setAttribute(k, at[k]); } parent.appendChild(c); if(ch[2]&&ch[2].length) add(c, ch[2]); }); }
+          add(svg, node);
+          root.textContent=''; root.appendChild(svg);
+          return true;
+        }
+        window.__oadIconRefresh = function(){ registry.forEach(function(el){ if(el.isConnected && el.shadowRoot && !el.shadowRoot.firstChild) build(el); }); };
+        if(!customElements.get('oad-icon')){
+          class OadIcon extends HTMLElement{
+            static get observedAttributes(){ return ['name','size','stroke']; }
+            connectedCallback(){ if(!this.shadowRoot) this.attachShadow({mode:'open'}); this.style.display='inline-flex'; this.style.lineHeight='0'; if(registry.indexOf(this)<0) registry.push(this); this._render(); }
+            attributeChangedCallback(){ if(this.isConnected) this._render(); }
+            _render(){ if(!this.shadowRoot) return; if(!build(this)){ var self=this; setTimeout(function(){ if(self.isConnected) build(self); }, 80); } }
+          }
+          customElements.define('oad-icon', OadIcon);
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

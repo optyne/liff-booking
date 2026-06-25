@@ -1,0 +1,55 @@
+# 一鍵啟動整站:資料庫 + 後端 API + 店家後台 + LIFF 前台
+# 用法:docker compose -f docker-compose.full.yml up -d --build
+#   店家後台 → http://localhost:18080  (平台管理也在這:登入頁切「平台管理」)
+#   LIFF 前台 → http://localhost:18081
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: booking
+      POSTGRES_DB: liff_booking
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U booking"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://booking:booking@db:5432/liff_booking?schema=public
+      JWT_SECRET: change-me-in-production
+      JWT_EXPIRES_IN: 7d
+      LIFF_VERIFY_MODE: mock
+      PORT: "3000"
+      SEED: "1"
+    volumes:
+      - backend_uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  admin:
+    build: ./admin-web
+    ports:
+      - "18080:80"
+    depends_on:
+      - backend
+
+  liff:
+    build:
+      context: ./liff-app
+      args:
+        VITE_TENANT_SLUG: oadpiz
+        VITE_LIFF_MODE: mock
+    ports:
+      - "18081:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  backend_uploads:

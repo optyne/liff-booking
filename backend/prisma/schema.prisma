@@ -1,0 +1,315 @@
+// LINE LIFF 多租戶線上預約系統 — 資料模型
+// 多租戶策略:共用 DB + tenantId 行級隔離。平台管理員 (PlatformAdmin) 管理各租戶 (Tenant)。
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// 平台層
+// ─────────────────────────────────────────────
+
+/// 平台管理員:建立 / 管理各租戶(旅館 1/2/3...)
+model PlatformAdmin {
+  id           String   @id @default(cuid())
+  account      String   @unique
+  passwordHash String
+  name         String
+  status       Status   @default(ACTIVE)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+/// 租戶 = 一間店家 / 旅館。所有業務資料都掛在某個 tenantId 底下。
+model Tenant {
+  id        String   @id @default(cuid())
+  slug      String   @unique // 用於 LIFF 入口 / 子網域識別
+  name      String
+  status    Status   @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  integrations TenantIntegration[]
+  content      TenantContent?
+  roles        Role[]
+  admins       AdminUser[]
+  members      Member[]
+  services     Service[]
+  scheduleTemplates  ScheduleTemplate[]
+  scheduleExceptions ScheduleException[]
+  bookings     Booking[]
+  invoices     Invoice[]
+  announcements Announcement[]
+}
+
+/// 每租戶的第三方串接設定(LINE / Email / 電子發票)。
+/// 金鑰先留欄位,之後用後台 GUI 填;provider=MOCK 時走 mock 實作。
+model TenantIntegration {
+  id        String          @id @default(cuid())
+  tenantId  String
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind      IntegrationKind // LINE / EMAIL / INVOICE
+  provider  String          @default("MOCK")
+  enabled   Boolean         @default(false)
+  config    Json            @default("{}") // { channelId, channelSecret, liffId } / { host, port, user, pass } / { merchantId, hashKey, hashIv }
+  updatedAt DateTime        @updatedAt
+
+  @@unique([tenantId, kind])
+  @@index([tenantId])
+}
+
+/// 前台內容設定(Banner / 主視覺 / 服務條款 / 隱私權)。一租戶一筆。
+model TenantContent {
+  id            String   @id @default(cuid())
+  tenantId      String   @unique
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  banners       Json     @default("[]") // [{ imageUrl, link }]
+  mainVisualUrl String?
+  termsContent  String   @default("")
+  privacyContent String  @default("")
+  updatedAt     DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────
+// 後台:角色權限 / 人員
+// ─────────────────────────────────────────────
+
+model Role {
+  id          String      @id @default(cuid())
+  tenantId    String
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String
+  permissions Json        @default("[]") // 權限字串陣列,見 common/permissions.ts
+  createdAt   DateTime    @default(now())
+  admins      AdminUser[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+model AdminUser {
+  id            String    @id @default(cuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  roleId        String?
+  role          Role?     @relation(fields: [roleId], references: [id])
+  name          String
+  account       String
+  passwordHash  String
+  status        Status    @default(ACTIVE)
+  loginFailCount Int      @default(0)
+  lockedUntil   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, account])
+  @@index([tenantId])
+}
+
+// ─────────────────────────────────────────────
+// 前台:會員
+// ─────────────────────────────────────────────
+
+model Member {
+  id          String     @id @default(cuid())
+  tenantId    String
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lineUserId  String
+  displayName String     // LINE 帶入的顯示名稱
+  nickname    String?    // 可改的暱稱
+  memberType  MemberType @default(PERSON) // 個人 / 公司行號
+  companyName String?    // 公司行號名稱(memberType=COMPANY)
+  taxId       String?    // 統一編號(公司開發票用)
+  phone       String?
+  email       String?
+  status      Status     @default(ACTIVE) // 停用 => 無法再透過 LIFF 預約/查詢
+  note        String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  bookings    Booking[]
+
+  @@unique([tenantId, lineUserId])
+  @@index([tenantId])
+  @@index([tenantId, phone])
+  @@index([tenantId, email])
+}
+
+// ─────────────────────────────────────────────
+// 服務項目 / 班表
+// ─────────────────────────────────────────────
+
+model Service {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String
+  description String   @default("")
+  durationMin Int      @default(60) // 時長(分)
+  price       Int      @default(0)
+  capacity    Int      @default(1)  // 單一時段可預約名額
+  sortOrder   Int      @default(0)
+  status      ListingStatus @default(LISTED) // 上架 / 下架
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  bookings    Booking[]
+
+  @@index([tenantId])
+}
+
+/// 每週循環班表:設定星期幾、時段起訖、每時段名額上限。
+model ScheduleTemplate {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  weekday   Int      // 0=週日 ... 6=週六
+  startTime String   // "09:00"
+  endTime   String   // "10:00"
+  capacity  Int      @default(1)
+  enabled   Boolean  @default(true)
+
+  @@index([tenantId])
+}
+
+/// 特定日期例外:指定特定日開放,或公休/特休不開放。
+model ScheduleException {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  isClosed  Boolean  @default(true) // true=公休不開放;false=額外開放(用 slots)
+  slots     Json     @default("[]") // [{ startTime, endTime, capacity }]
+
+  @@unique([tenantId, date])
+  @@index([tenantId])
+}
+
+// ─────────────────────────────────────────────
+// 預約訂單 / 發票
+// ─────────────────────────────────────────────
+
+model Booking {
+  id          String        @id @default(cuid())
+  tenantId    String
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderNo     String        @unique
+  memberId    String
+  member      Member        @relation(fields: [memberId], references: [id])
+  serviceId   String
+  service     Service       @relation(fields: [serviceId], references: [id])
+  bookingDate DateTime      @db.Date
+  startTime   String        // "09:00"
+  endTime     String        // "10:00"
+  status      BookingStatus @default(PENDING) // 待確認/已確認/已完成/已取消
+  site        String?       // 清運地點
+  note        String?       // 備註(巷弄/貨梯等)
+  amount      Int           @default(0)  // 目前有效金額(現場調整後為調整價)
+  originalAmount Int?       // 現場調價前的預估金額(有調整時才有值)
+  volume      String?       // 載運量描述(例:一車半)
+  signatureUrl String?      // 客戶線上簽收圖
+  photos      Json          @default("[]") // 完工照片 url 陣列
+  paymentStatus PaymentStatus @default(UNPAID)
+  paymentMethod String?      // 現場/線上...
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  invoice     Invoice?
+
+  @@index([tenantId])
+  @@index([tenantId, bookingDate])
+  @@index([memberId])
+}
+
+model Invoice {
+  id        String        @id @default(cuid())
+  tenantId  String
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bookingId String        @unique
+  booking   Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  type      InvoiceType   @default(B2C)
+  status    InvoiceStatus @default(NOT_ISSUED) // 未開立/已開立/已作廢
+  invoiceNo String?
+  buyerName String?
+  buyerTaxId String?      // B2B 統編
+  items     Json          @default("[]") // [{ name, qty, price }]
+  fileUrl   String?       // 第三方回傳/上傳的發票檔
+  issuedAt  DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([tenantId])
+}
+
+// ─────────────────────────────────────────────
+// 公告
+// ─────────────────────────────────────────────
+
+model Announcement {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title       String
+  content     String
+  publishDate DateTime
+  status      Status   @default(ACTIVE)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+// ─────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────
+
+enum Status {
+  ACTIVE
+  INACTIVE
+}
+
+enum MemberType {
+  PERSON
+  COMPANY
+}
+
+enum ListingStatus {
+  LISTED
+  UNLISTED
+}
+
+enum IntegrationKind {
+  LINE
+  EMAIL
+  INVOICE
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+}
+
+enum InvoiceType {
+  B2B
+  B2C
+}
+
+enum InvoiceStatus {
+  NOT_ISSUED
+  ISSUED
+  VOID
+}
