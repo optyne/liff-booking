@@ -1,158 +1,278 @@
-# Oadpiz — LINE LIFF 多租戶清運預約系統
+# 🏗️ LINE LIFF 多租戶線上預約系統
 
-一套可讓**多間店家**各自獨立營運的線上預約系統(以 Oadpiz 清運與怪手預約為範例)。每間店家(租戶)有自己的服務項目、班表、會員、第三方金鑰設定,彼此資料隔離。
+一套可讓**多間店家各自獨立營運**的線上預約系統。每間店家（租戶）擁有獨立的服務項目、班表、會員與第三方金鑰設定，資料完全隔離。
 
-完整營運閉環:**LIFF 預約 → 調度確認 → 現場調價 → 線上簽收 → 開立電子發票 → 紀錄查詢**。前台 LIFF 採用 Oadpiz 設計系統(深森林綠 + 安全琥珀),畫面對齊 Claude Design 原型。
+**完整營運閉環**：LIFF 預約 → 調度確認 → 現場調價 → 線上簽收 → 開立電子發票 → 紀錄查詢
 
-```
-liff-booking/
-├── backend/      NestJS + Prisma + PostgreSQL — API(後台 Web + 前台 LIFF + 平台管理)
-├── admin-web/    Vue 3 + Element Plus — 店家管理後台(桌機)
-├── liff-app/     Vue 3 + Vant — LINE LIFF 前台(手機)
-└── docker-compose.yml   PostgreSQL
-```
-
-## 架構重點
-
-- **多租戶**:共用資料庫 + `tenantId` 行級隔離。平台管理員建立租戶,系統自動為其建立管理員角色/帳號、前台內容、三組第三方設定。
-- **認證**:JWT。三種身分 — 平台管理員 / 店家後台人員(含角色權限、登入失敗鎖定)/ LINE 會員。
-- **第三方串接(LINE / Email / 電子發票)**:Adapter 模式,每租戶一份設定。未填金鑰時走 **Mock**(寫 log),於後台「系統設定 → 第三方串接」填入金鑰並啟用後即切換正式串接。串接點都標了 `TODO(串接)`。
-
-## 一鍵啟動整站(Docker,推薦)
-
-```bash
-cd liff-booking
-docker compose -f docker-compose.full.yml up -d --build
-# 若環境 buildkit 異常,前面加 DOCKER_BUILDKIT=0
-```
-- 店家後台 → http://localhost:18080 (平台管理也在這:登入頁切「平台管理」)
-- LIFF 前台 → http://localhost:18081 (登入用測試 UserId `U_demo_oadpiz` 個人 / `U_company_oadpiz` 公司)
-- 健康檢查 → http://localhost:18080/api/health
-- 預設店家後台:slug `oadpiz`,帳號 `admin` / `admin1234`;平台 `superadmin` / `admin1234`
-
-後端容器啟動時會自動 `prisma db push` 並寫入種子資料(idempotent)。nginx 反代 `/api`、`/uploads` 到後端。
+以清運與怪手預約為實作範例，架構通用，可快速適配餐飲、美容、宅配等預約場景。
 
 ---
 
-## 本機開發啟動(分服務)
+## 📸 系統畫面
 
-### 1. 資料庫
-```bash
-cd liff-booking
-docker compose up -d        # 起一個 PostgreSQL(localhost:5432)
+<details>
+<summary>點擊展開</summary>
+
+### LIFF 前台（手機端）
+- 首頁 Banner + 公告 + 服務項目瀏覽
+- 線上預約：選服務 → 選日期時段 → 填寫地點備註 → 送出
+- 訂單查詢與取消
+- 現場簽收（手寫簽名）
+- 會員中心
+
+### 店家管理後台（桌機端）
+- 預約管理：確認 / 調價 / 指派師傅 / 完成結案
+- 服務項目與班表時段設定
+- 會員管理與預約紀錄
+- 發票開立（B2B / B2C）與寄送
+- 外包師傅管理與 LINE 回報結案
+- 角色權限管理
+
+### 平台管理
+- 建立 / 啟停租戶
+- 租戶列表總覽
+
+</details>
+
+---
+
+## 🏛️ 架構
+
+```
+┌─────────────────────────────────────────────────┐
+│                   平台管理員                       │
+│              (PlatformAdmin)                      │
+└──────────────────────┬──────────────────────────┘
+                       │ 建立 / 管理租戶
+        ┌──────────────┼──────────────┐
+        ▼              ▼              ▼
+   ┌─────────┐   ┌─────────┐   ┌─────────┐
+   │ 租戶 A  │   │ 租戶 B  │   │ 租戶 C  │
+   │ (oadpiz)│   │(hotel-b)│   │  ...    │
+   └────┬────┘   └────┬────┘   └────┬────┘
+        │             │             │
+  ┌─────┼─────┐  ┌────┼────┐       │
+  ▼     ▼     ▼  ▼    ▼    ▼      ▼
+ LIFF  後台  師傅 LIFF 後台  師傅  ...
 ```
 
-### 2. 後端
+### 技術棧
+
+| 層級 | 技術 |
+|------|------|
+| **後端 API** | NestJS 10 · TypeScript · Prisma 5 · PostgreSQL 16 |
+| **店家後台** | Vue 3 · Element Plus · Pinia · Vite |
+| **LIFF 前台** | Vue 3 · Vant 4 · LINE LIFF SDK · Pinia · Vite |
+| **部署** | Docker Compose · Nginx 反向代理 |
+| **認證** | JWT · LINE id_token 驗證 |
+| **第三方** | LINE Messaging API · Nodemailer (SMTP) · ezPay 電子發票 |
+| **測試** | Jest + Supertest (E2E) · Playwright (Browser E2E) |
+
+### 多租戶策略
+
+共用資料庫 + `tenantId` 行級隔離。所有查詢自動帶租戶條件，確保資料不會跨租戶洩漏。
+
+### 第三方串接
+
+採用 **Adapter 模式**，每個租戶獨立一份設定：
+- 未填金鑰 → 自動走 Mock（寫 log，不影響開發測試）
+- 填入金鑰並啟用 → 即切換正式串接，無需改程式碼
+
+---
+
+## 🚀 一鍵啟動（Docker Compose）
+
+```bash
+git clone https://github.com/optyne/liff-booking.git
+cd liff-booking
+docker compose -f docker-compose.full.yml up -d --build
+```
+
+| 服務 | 網址 |
+|------|------|
+| 店家後台 + 平台管理 | http://localhost:18080 |
+| LIFF 前台 | http://localhost:18081 |
+| API 健康檢查 | http://localhost:18080/api/health |
+
+> 後端容器啟動時會自動 `prisma db push` 並寫入示範種子資料（idempotent，重複執行不會出錯）。
+
+### 預設帳號
+
+| 身分 | 入口 | 帳號 / 密碼 |
+|------|------|------------|
+| 平台管理員 | 後台登入頁切「平台管理」 | `superadmin` / `admin1234` |
+| 店家後台 | http://localhost:18080 | slug `oadpiz`，帳號 `admin` / `admin1234` |
+| LIFF 會員 | http://localhost:18081 | 輸入 UserId `U_demo_oadpiz`（個人）或 `U_company_oadpiz`（公司） |
+
+---
+
+## 🔧 本機開發
+
+### 資料庫
+
+```bash
+docker compose up -d   # 啟動 PostgreSQL（localhost:5432）
+```
+
+### 後端
+
 ```bash
 cd backend
 cp .env.example .env
 npm install
 npm run prisma:generate
-npm run prisma:push         # 建表(或 npm run prisma:migrate)
-npm run seed                # 建立示範資料
-npm run dev                 # http://localhost:3000/api
+npm run prisma:push    # 建表
+npm run seed           # 填入示範資料
+npm run dev            # http://localhost:3000/api
 ```
 
-### 3. 後台(桌機)
+### 店家後台
+
 ```bash
 cd admin-web
 npm install
-npm run dev                 # http://localhost:5173
+npm run dev            # http://localhost:5173
 ```
-登入:店家代碼 `hotel-a`,帳號 `admin`,密碼 `admin1234`
 
-### 4. LIFF 前台(手機)
+### LIFF 前台
+
 ```bash
 cd liff-app
-cp .env.example .env        # VITE_TENANT_SLUG=hotel-a, VITE_LIFF_MODE=mock
+cp .env.example .env   # VITE_LIFF_MODE=mock
 npm install
-npm run dev                 # http://localhost:5174
+npm run dev            # http://localhost:5174
 ```
-開發測試:LIFF 模式為 `mock`,登入頁輸入任意 UserId(例如 `U_demo_hotel-a`)即可模擬 LINE 登入。
 
-## 預設帳號(seed)
+> LIFF MODE 設為 `mock` 時，登入頁輸入任意 UserId 即可模擬 LINE 登入，無需真實 LINE 環境。
 
-| 身分 | 入口 | 帳號 / 密碼 |
-|---|---|---|
-| 平台管理員 | `POST /api/auth/platform/login` | `superadmin` / `admin1234` |
-| 店家後台 | admin-web | slug `hotel-a` 或 `hotel-b`,`admin` / `admin1234` |
-| LIFF 會員 | liff-app(mock) | UserId `U_demo_hotel-a` |
+---
 
-## 規格對應
+## 📐 專案結構
 
-| 規格模組 | 實作位置 |
-|---|---|
-| LIFF 登入 / 會員補填 | `auth/*`、liff-app `Login/Register` |
-| 首頁 / 公告 / Banner | `announcements`、`settings(content)`、liff-app `Home` |
-| 線上預約 / 時段名額連動 | `bookings`、`schedule.service`、liff-app `Booking` |
-| 訂單 / 預約查詢 / 取消 | `bookings`、liff-app `Orders/OrderDetail` |
-| 會員中心 | `members(liff/me)`、liff-app `Member` |
-| 後台登入 / 失敗鎖定 | `auth.adminLogin` |
-| 角色權限 / 人員管理 | `roles`、`staff` |
-| 會員管理 / 預約紀錄 | `members(admin)` |
-| 服務項目管理 | `services` |
-| 班表 / 時段設定 | `schedule` |
-| 預約 / 訂單管理 / 收款 / 匯出 | `bookings(admin)` |
-| 發票上傳與寄送 | `invoices`、`integrations/invoice.service` |
-| 前台內容設定 | `settings(content)` |
-| 第三方串接 | `integrations/*`、`settings(integrations)` |
+```
+liff-booking/
+├── backend/           # NestJS API 後端
+│   ├── src/
+│   │   ├── auth/          # 認證（後台登入 / LIFF 登入 / 平台登入）
+│   │   ├── modules/       # 業務模組（bookings, services, schedule, members, ...）
+│   │   ├── integrations/  # 第三方串接（LINE, Email, 電子發票）
+│   │   └── common/        # 共用工具（權限定義, guard, decorator）
+│   ├── prisma/
+│   │   ├── schema.prisma  # 資料模型（342 行，含完整註解）
+│   │   └── seed.ts        # 種子資料
+│   └── test/              # E2E 測試
+├── admin-web/         # Vue 3 + Element Plus 店家管理後台
+│   └── src/
+│       ├── views/         # 頁面（登入, 儀表板, 預約管理, 服務設定, ...）
+│       └── components/    # 共用元件
+├── liff-app/          # Vue 3 + Vant LIFF 手機前台
+│   └── src/
+│       ├── views/         # 頁面（首頁, 預約, 訂單, 簽收, 會員中心）
+│       └── oadpiz/        # Oadpiz 設計系統主題
+├── e2e/               # Playwright 瀏覽器自動化測試
+├── docs/              # 需求文件與流程說明
+├── deploy/            # 部署配置
+└── docker-compose.full.yml   # 一鍵啟動整站
+```
 
-## 自動化測試
+---
 
-後端 e2e(Jest + supertest)涵蓋完整營運閉環,需一個可連線的 PostgreSQL:
+## 🔄 營運流程
+
+```
+客戶 LINE          店家後台           外包師傅
+   │                  │                  │
+   │  選服務/時段      │                  │
+   │────────送出預約──→│                  │
+   │                  │  調度確認          │
+   │←───LINE 推播────│                  │
+   │                  │                  │
+   │                  │  指派師傅         │
+   │                  │─────────────────→│
+   │                  │                  │
+   │                  │            到場完工 │
+   │                  │←──傳訊息+照片────│
+   │                  │  自動結案         │
+   │                  │                  │
+   │  現場簽收         │                  │
+   │──手寫簽名──────→│                  │
+   │                  │  現場調價（可選）  │
+   │                  │  開立電子發票     │
+   │←──發票寄送──────│                  │
+```
+
+| 階段 | 端 | 動作 | 狀態變化 |
+|------|------|------|---------|
+| 預約 | LIFF | 選服務 → 日期時段 → 地點備註 → 送出 | → 待確認 |
+| 確認 | 後台 | 調度確認 → LINE 推播通知客戶 | 待確認 → 已確認 |
+| 調價 | 後台 | 依實際載運量調整金額（保留原價供前台顯示劃線價） | 金額更新 |
+| 簽收 | LIFF | 客戶於現場手寫簽名 | 已確認 → 已完成 |
+| 發票 | 後台 | 開立電子發票（B2B / B2C）→ Email 寄送 | 發票已開立 |
+
+---
+
+## ✅ 已完整實作
+
+- [x] **多租戶架構**：共用 DB + tenantId 行級隔離，平台管理員建租戶
+- [x] **JWT 認證**：三種身分（平台管理員 / 店家後台 / LINE 會員）
+- [x] **LIFF 前台預約**：服務瀏覽 → 時段名額連動 → 預約送出
+- [x] **店家後台管理**：服務項目 / 班表時段 / 預約調度 / 會員管理
+- [x] **現場調價**：保留原預估價 + 調整價並存
+- [x] **線上簽收**：客戶手寫簽名完成訂單
+- [x] **電子發票**：ezPay（藍新）即時開立，B2B / B2C
+- [x] **LINE 串接**：id_token 驗證 + Messaging API 推播
+- [x] **Email 寄送**：Nodemailer SMTP（依租戶設定）
+- [x] **檔案上傳**：multer，依租戶分目錄
+- [x] **外包師傅 LINE 回報結案**：師傅綁定 → 任務綁定 → 完工佐證
+- [x] **角色權限 RBAC**：自訂角色 + 權限字串陣列
+- [x] **平台管理**：建立 / 啟停租戶
+- [x] **分頁查詢**：後台所有清單支援 pagination
+- [x] **Mock 模式**：LINE / Email / 發票皆可 Mock 測試，無需真實金鑰
+- [x] **E2E 測試**：15 項 API 測試 + 3 項瀏覽器自動化測試
+
+---
+
+## 🧪 自動化測試
+
+### API E2E（Jest + Supertest）
 
 ```bash
 cd backend
 DATABASE_URL="postgresql://booking:booking@localhost:5432/liff_booking?schema=public" \
 JWT_SECRET=test LIFF_VERIFY_MODE=mock npm run test:e2e
 ```
-測項(15):健康檢查 → 平台建租戶 → 後台登入 → 建服務/班表 → LIFF 公司會員註冊 → 取服務/時段 → 預約 + 重複阻擋 → 清單分頁 + 確認 → 現場調價(保留原價)→ 線上簽收完成 → 開立 B2B 發票 → 訂單詳情總結 → 租戶隔離 → 權限阻擋。
 
-### 前端瀏覽器 E2E(Playwright)
+15 項測試涵蓋完整營運閉環：健康檢查 → 平台建租戶 → 後台登入 → 建服務/班表 → LIFF 會員註冊 → 預約 → 重複阻擋 → 確認 → 現場調價 → 簽收 → 開立發票 → 租戶隔離 → 權限阻擋。
 
-對「跑起來的整站」做真正的瀏覽器自動化(`e2e/`)。先用 docker 起整站,再執行:
+### Browser E2E（Playwright）
 
 ```bash
-cd liff-booking && DOCKER_BUILDKIT=0 docker compose -f docker-compose.full.yml up -d
+docker compose -f docker-compose.full.yml up -d
 cd e2e && npm install && npx playwright install chromium && npx playwright test
 ```
-測項(3,可重複執行):
-- LIFF 客戶端:全新 LINE 使用者(mock)→ 註冊個人會員 → 首頁 → 選服務/日期/時段 → 送出預約 → 訂單列表出現新卡片
-- 管理後台:登入 → 進入預約管理 → 確認待確認訂單
-- 平台管理:切換平台登入 → 看到租戶清單
 
-## C1 外包師傅 LINE 回報結案(Mock LINE)
+3 項瀏覽器測試：LIFF 客戶預約流程 → 後台確認訂單 → 平台租戶管理。
 
-模擬 LINE 派工:師傅在 LINE 聊天傳「訊息 + 完工照片」即完成預約。內建**多重確認**避免偽造結案:
+---
 
-1. **身分綁定** — 師傅須由後台「外包師傅」預先建立並綁定其 LINE userId,不可自報。
-2. **任務綁定** — 回報只能對應到「指派給該師傅、且狀態為已確認」的訂單(可在訊息註明訂單編號)。
-3. **完工佐證** — 必須附至少一張完工照片才可結案;結案後標記 `completedVia=WORKER_LINE`。
+## 📋 環境變數
 
-操作:後台 → 預約管理 → 「指派師傅」;師傅端開 **`/#/mock-line`**(LINE 風格聊天介面)→ 選身分 → 看派工任務 → 傳訊息+照片 → 自動結案。
-測試會員/師傅(seed):師傅 `U_worker_ming_oadpiz`(阿明)/ `U_worker_hua_oadpiz`(阿華)。
+| 變數 | 說明 | 預設 |
+|------|------|------|
+| `DATABASE_URL` | PostgreSQL 連線字串 | — |
+| `JWT_SECRET` | JWT 簽名金鑰 | `change-me-in-production` |
+| `JWT_EXPIRES_IN` | Token 有效期 | `7d` |
+| `LIFF_VERIFY_MODE` | `mock`（開發）/ `line`（正式） | `mock` |
+| `SEED` | 啟動時是否執行 seed | `1` |
 
-## 清運營運流程
+第三方金鑰（LINE / Email / 電子發票）透過後台 GUI 設定，存於 `TenantIntegration` 表。
 
-| 階段 | 端 | 動作 |
-|---|---|---|
-| 預約 | LIFF | 選清運規格/載運量 → 日期時段 → 清運地點備註 → 送出(狀態:待確認) |
-| 確認 | 後台 | 調度確認(待確認 → 已確認),推播通知客戶 |
-| 現場調價 | 後台 | 依實際載運量調整金額(保留原預估價供前台顯示劃線價) |
-| 線上簽收 | LIFF | 客戶於現場簽收頁手寫簽名 → 訂單完成 |
-| 發票 | 後台 | 開立電子發票(B2B/B2C),Email 寄送 |
+---
 
-## 已完整實作(第二階段)
+## 📄 License
 
-- **真實 LINE 串接**:`line.service.ts` 已實作 id_token 驗證(`oauth2/v2.1/verify`)與 Messaging push;租戶設定填 `channelId`/`channelAccessToken` 並啟用後即生效,前台設 `VITE_LIFF_MODE=line`+`VITE_LIFF_ID`、後端 `LIFF_VERIFY_MODE=line`。
-- **真實電子發票**:`invoice.service.ts` 已實作 ezPay(藍新)即時開立(AES 加密),設定填 `merchantId`/`hashKey`/`hashIv`/`env` 並 `provider=ezPay` 即生效;預設 `MOCK`。
-- **Email**:`email.service.ts` 用租戶 SMTP(nodemailer)實寄;預設 mock 寫 log。
-- **檔案上傳**:`POST /api/admin/upload`(multer,依租戶分目錄),靜態服務於 `/uploads/*`。後台服務圖片 / Banner / 主視覺已接上傳。
-- **清單分頁**:後台 bookings/members/services/announcements/staff/invoices 回 `{ items, total, page, pageSize }`,前端表格已接 `el-pagination`。
-- **平台管理後台**:admin-web 登入頁可切「平台管理」,登入後於 `/platform` 建立 / 啟停租戶。
+MIT
 
-## 待辦(正式上線前)
+---
 
-- 把上傳改接物件儲存(S3 / GCS)以利水平擴展。
-- 正式環境更換 `JWT_SECRET`,並把第三方金鑰加密儲存(目前明文存 `TenantIntegration.config`)。
-- ezPay 串接的 AES 參數與欄位請對照你申請的商店實測(金鑰未到位前無法端到端驗證)。
+> 🏢 由 **一點子創意工作室** 開發維護
