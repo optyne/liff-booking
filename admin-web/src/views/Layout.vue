@@ -1,8 +1,8 @@
 <template>
   <el-container style="height: 100vh">
     <el-aside width="210px" class="aside">
-      <div class="brand">預約管理後台</div>
-      <el-menu :default-active="$route.path" router :collapse="false" background-color="#001529" text-color="#cfd8dc" active-text-color="#fff">
+      <div class="brand"><img src="/logo-mark.svg" alt="" width="26" height="26" /><span>Oadpiz 後台</span></div>
+      <el-menu :default-active="$route.path" router :collapse="false" background-color="#103A25" text-color="#cfe0d5" active-text-color="#fff">
         <el-menu-item v-for="m in menus" :key="m.path" :index="m.path" v-show="!m.perm || auth.can(m.perm)">
           {{ m.label }}
         </el-menu-item>
@@ -46,7 +46,7 @@ function logout() {
 </script>
 
 <style scoped>
-.aside { background: #001529; }
-.brand { color: #fff; font-size: 16px; font-weight: bold; padding: 18px; }
-.header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #eee; }
+.aside { background: #103A25; }
+.brand { color: #fff; font-size: 16px; font-weight: 800; padding: 18px; display: flex; align-items: center; gap: 8px; font-family: 'Archivo','Noto Sans TC',sans-serif; }
+.header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #eee; background: #fff; }
 </style>

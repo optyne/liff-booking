@@ -64,6 +64,6 @@ onMounted(load);
 </script>
 
 <style scoped>
-.topbar { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; background: #001529; color: #fff; }
+.topbar { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; background: #103A25; color: #fff; }
 .body { padding: 20px; }
 </style>

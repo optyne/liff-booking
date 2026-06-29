@@ -1,0 +1,29 @@
+/* Oadpiz 後台主題:覆寫 Element Plus 主色為品牌綠,字型與 LIFF 一致 */
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+
+:root {
+  /* 主色:Oadpiz 森林綠 */
+  --el-color-primary: #1B5E3A;
+  --el-color-primary-light-3: #449A6F;
+  --el-color-primary-light-5: #72B795;
+  --el-color-primary-light-7: #A6D4BC;
+  --el-color-primary-light-8: #D3EADE;
+  --el-color-primary-light-9: #ECF6F0;
+  --el-color-primary-dark-2: #154A2E;
+
+  /* 輔助色貼近品牌 */
+  --el-color-warning: #F2A516;
+  --el-color-warning-light-9: #FEF7E7;
+  --el-color-success: #22A95E;
+
+  --el-font-family: 'Noto Sans TC', 'Archivo', system-ui, sans-serif;
+  --el-border-radius-base: 8px;
+}
+
+body { font-family: var(--el-font-family); background: #f4f6f4; }
+
+/* 數字/標題用 Archivo */
+.el-page-header__content, .oadpiz-num { font-family: 'Archivo', 'Noto Sans TC', sans-serif; }
+
+/* 表頭淡綠 */
+.el-table th.el-table__cell { background: #ECF6F0 !important; color: #103A25; }
