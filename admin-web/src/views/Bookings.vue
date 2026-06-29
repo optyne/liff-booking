@@ -25,9 +25,11 @@
       <el-table-column prop="amount" label="金額" width="90" />
       <el-table-column label="訂單狀態" width="100"><template #default="{ row }"><el-tag>{{ statusMap[row.status] }}</el-tag></template></el-table-column>
       <el-table-column label="發票" width="90"><template #default="{ row }">{{ invoiceMap[row.invoice?.status] || '-' }}</template></el-table-column>
+      <el-table-column label="師傅" width="100"><template #default="{ row }">{{ row.assignee?.name || '—' }}</template></el-table-column>
       <el-table-column label="操作" width="320">
         <template #default="{ row }">
           <el-button v-if="row.status === 'PENDING'" size="small" type="primary" @click="act(row, 'confirm')">確認</el-button>
+          <el-button v-if="['PENDING','CONFIRMED'].includes(row.status)" size="small" @click="openAssign(row)">指派師傅</el-button>
           <el-button v-if="row.status === 'CONFIRMED'" size="small" type="warning" @click="openOnsite(row)">現場調價</el-button>
           <el-button v-if="row.status === 'CONFIRMED'" size="small" type="success" @click="act(row, 'complete')">標完成</el-button>
           <el-button v-if="['PENDING','CONFIRMED'].includes(row.status)" size="small" @click="pay(row)">標記收款</el-button>
@@ -50,6 +52,22 @@
         <el-button type="primary" @click="saveOnsite">送出(通知客戶簽收)</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="showAssign" title="指派外包師傅" width="420">
+      <el-form label-width="80px">
+        <el-form-item label="訂單"><span>{{ assignTarget?.orderNo }}</span></el-form-item>
+        <el-form-item label="師傅">
+          <el-select v-model="assignWorkerId" placeholder="選擇師傅" style="width: 100%">
+            <el-option v-for="w in workers" :key="w.id" :label="`${w.name}(${w.lineUserId}）`" :value="w.id" />
+          </el-select>
+        </el-form-item>
+        <el-alert type="info" :closable="false" title="指派後,系統會通知該師傅;師傅僅能在 Mock LINE 回報這筆指派給他的訂單。" />
+      </el-form>
+      <template #footer>
+        <el-button @click="showAssign = false">取消</el-button>
+        <el-button type="primary" :disabled="!assignWorkerId" @click="saveAssign">指派</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -70,6 +88,10 @@ const invoiceTarget = ref(null);
 const showOnsite = ref(false);
 const onsiteTarget = ref(null);
 const onsiteForm = ref({ adjustedAmount: 0, volume: '' });
+const showAssign = ref(false);
+const assignTarget = ref(null);
+const assignWorkerId = ref('');
+const workers = ref([]);
 const statusMap = { PENDING: '待確認', CONFIRMED: '已確認', COMPLETED: '已完成', CANCELLED: '已取消' };
 const invoiceMap = { NOT_ISSUED: '未開立', ISSUED: '已開立', VOID: '已作廢' };
 
@@ -102,6 +124,18 @@ async function saveOnsite() {
   await api.post(`/admin/bookings/${onsiteTarget.value.id}/onsite`, onsiteForm.value);
   showOnsite.value = false;
   ElMessage.success('已更新現場金額,已通知客戶簽收');
+  load();
+}
+async function openAssign(row) {
+  assignTarget.value = row;
+  assignWorkerId.value = row.assignee?.id || '';
+  if (!workers.value.length) workers.value = (await api.get('/admin/workers', { params: { pageSize: 100 } })).data.items;
+  showAssign.value = true;
+}
+async function saveAssign() {
+  await api.post(`/admin/bookings/${assignTarget.value.id}/assign`, { workerId: assignWorkerId.value });
+  showAssign.value = false;
+  ElMessage.success('已指派並通知師傅');
   load();
 }
 function exportCsv() {

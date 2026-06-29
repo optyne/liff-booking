@@ -121,6 +121,17 @@ cd e2e && npm install && npx playwright install chromium && npx playwright test
 - 管理後台:登入 → 進入預約管理 → 確認待確認訂單
 - 平台管理:切換平台登入 → 看到租戶清單
 
+## C1 外包師傅 LINE 回報結案(Mock LINE)
+
+模擬 LINE 派工:師傅在 LINE 聊天傳「訊息 + 完工照片」即完成預約。內建**多重確認**避免偽造結案:
+
+1. **身分綁定** — 師傅須由後台「外包師傅」預先建立並綁定其 LINE userId,不可自報。
+2. **任務綁定** — 回報只能對應到「指派給該師傅、且狀態為已確認」的訂單(可在訊息註明訂單編號)。
+3. **完工佐證** — 必須附至少一張完工照片才可結案;結案後標記 `completedVia=WORKER_LINE`。
+
+操作:後台 → 預約管理 → 「指派師傅」;師傅端開 **`/#/mock-line`**(LINE 風格聊天介面)→ 選身分 → 看派工任務 → 傳訊息+照片 → 自動結案。
+測試會員/師傅(seed):師傅 `U_worker_ming_oadpiz`(阿明)/ `U_worker_hua_oadpiz`(阿華)。
+
 ## 清運營運流程
 
 | 階段 | 端 | 動作 |

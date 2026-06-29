@@ -7,6 +7,7 @@ const ALL_PERMISSIONS = [
   'role:view', 'role:edit', 'staff:view', 'staff:edit',
   'member:view', 'member:edit', 'service:view', 'service:edit',
   'schedule:view', 'schedule:edit', 'booking:view', 'booking:edit',
+  'worker:view', 'worker:edit',
   'invoice:view', 'invoice:edit', 'announcement:view', 'announcement:edit',
   'content:view', 'content:edit', 'integration:view', 'integration:edit',
 ];
@@ -92,10 +93,27 @@ async function main() {
     console.log(`✔ 已建立租戶 ${t.name} (slug=${t.slug}),服務 ${SERVICES.length} 項`);
   }
 
+  // 外包師傅(C1):idempotent 確保 demo 師傅存在(即使租戶已建立過也補上)
+  for (const slug of ['oadpiz', 'demo-removal']) {
+    const tenant = await prisma.tenant.findUnique({ where: { slug } });
+    if (!tenant) continue;
+    for (const w of [
+      { name: '阿明師傅', line: `U_worker_ming_${slug}`, phone: '0933111222' },
+      { name: '阿華師傅', line: `U_worker_hua_${slug}`, phone: '0933333444' },
+    ]) {
+      await prisma.worker.upsert({
+        where: { tenantId_lineUserId: { tenantId: tenant.id, lineUserId: w.line } },
+        update: {},
+        create: { tenantId: tenant.id, name: w.name, lineUserId: w.line, phone: w.phone },
+      });
+    }
+  }
+
   console.log('\nSeed 完成:');
   console.log('  平台管理員:superadmin / admin1234');
   console.log('  店家後台:slug=oadpiz 或 demo-removal,帳號 admin / admin1234');
   console.log('  LIFF 測試會員(mock):U_demo_oadpiz(個人)/ U_company_oadpiz(公司)');
+  console.log('  Mock LINE 師傅:U_worker_ming_oadpiz(阿明)/ U_worker_hua_oadpiz(阿華)');
 }
 
 main()

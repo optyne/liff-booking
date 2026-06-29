@@ -4,6 +4,7 @@ import { useSession } from './store';
 const routes = [
   { path: '/login', component: () => import('./views/Login.vue') },
   { path: '/register', component: () => import('./views/Register.vue') },
+  { path: '/mock-line', component: () => import('./views/MockLine.vue') },
   {
     path: '/',
     component: () => import('./components/Shell.vue'),
@@ -22,7 +23,7 @@ const router = createRouter({ history: createWebHashHistory(), routes });
 
 router.beforeEach((to) => {
   const s = useSession();
-  const open = ['/login', '/register'];
+  const open = ['/login', '/register', '/mock-line'];
   if (!open.includes(to.path) && !s.token) return '/login';
 });
 

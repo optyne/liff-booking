@@ -45,6 +45,7 @@ model Tenant {
   bookings     Booking[]
   invoices     Invoice[]
   announcements Announcement[]
+  workers      Worker[]
 }
 
 /// 每租戶的第三方串接設定(LINE / Email / 電子發票)。
@@ -204,6 +205,9 @@ model Booking {
   member      Member        @relation(fields: [memberId], references: [id])
   serviceId   String
   service     Service       @relation(fields: [serviceId], references: [id])
+  assigneeId  String?       // 指派的外包師傅(C1)
+  assignee    Worker?       @relation(fields: [assigneeId], references: [id])
+  completedVia String?      // 結案來源:WORKER_LINE / CUSTOMER_SIGN / ADMIN
   bookingDate DateTime      @db.Date
   startTime   String        // "09:00"
   endTime     String        // "10:00"
@@ -263,6 +267,29 @@ model Announcement {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@index([tenantId])
+}
+
+// ─────────────────────────────────────────────
+// 外包師傅 / 工作人員(C1)
+// ─────────────────────────────────────────────
+
+/// 外包師傅:由後台預先建立並綁定其個人 LINE userId(不可自行宣稱)。
+/// Mock LINE 回報時以 lineUserId 反查此表確認身分。
+model Worker {
+  id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name       String
+  lineUserId String   // 綁定的 LINE userId(回報身分依據)
+  phone      String?
+  status     Status   @default(ACTIVE)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  bookings   Booking[]
+
+  @@unique([tenantId, lineUserId])
   @@index([tenantId])
 }
 

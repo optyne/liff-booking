@@ -15,6 +15,8 @@ import { BookingsModule } from './modules/bookings.module';
 import { InvoicesModule } from './modules/invoices.module';
 import { AnnouncementsModule } from './modules/announcements.module';
 import { UploadModule } from './modules/upload.module';
+import { WorkersModule } from './modules/workers.module';
+import { MockLineModule } from './modules/mock-line.module';
 import { HealthController } from './common/health.controller';
 
 @Module({
@@ -39,6 +41,8 @@ import { HealthController } from './common/health.controller';
     InvoicesModule,
     AnnouncementsModule,
     UploadModule,
+    WorkersModule,
+    MockLineModule,
   ],
   controllers: [HealthController],
 })

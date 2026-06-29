@@ -29,6 +29,7 @@ const auth = useAuth();
 const router = useRouter();
 const menus = [
   { path: '/bookings', label: '預約/訂單管理', perm: 'booking:view' },
+  { path: '/workers', label: '外包師傅', perm: 'worker:view' },
   { path: '/services', label: '服務項目管理', perm: 'service:view' },
   { path: '/schedule', label: '班表時段設定', perm: 'schedule:view' },
   { path: '/members', label: '會員管理', perm: 'member:view' },

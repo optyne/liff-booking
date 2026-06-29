@@ -10,6 +10,7 @@ const routes = [
     children: [
       { path: '', redirect: '/bookings' },
       { path: 'bookings', component: () => import('./views/Bookings.vue') },
+      { path: 'workers', component: () => import('./views/Workers.vue') },
       { path: 'services', component: () => import('./views/Services.vue') },
       { path: 'members', component: () => import('./views/Members.vue') },
       { path: 'schedule', component: () => import('./views/Schedule.vue') },

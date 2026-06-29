@@ -42,6 +42,9 @@ class OnsiteDto {
   @IsOptional() @IsString() volume?: string;
   @IsOptional() @IsArray() photos?: string[];
 }
+class AssignDto {
+  @IsString() workerId: string;
+}
 
 function genOrderNo(dateStr: string): string {
   const ymd = dateStr.replace(/-/g, '');
@@ -207,7 +210,7 @@ class AdminBookingsController {
     const [items, total] = await Promise.all([
       this.prisma.booking.findMany({
         where,
-        include: { service: true, member: true, invoice: true },
+        include: { service: true, member: true, invoice: true, assignee: true },
         orderBy: { createdAt: 'desc' },
         skip: pg.skip,
         take: pg.take,
@@ -222,7 +225,7 @@ class AdminBookingsController {
   detail(@CurrentTenant() tenantId: string, @Param('id') id: string) {
     return this.prisma.booking.findFirst({
       where: { id, tenantId },
-      include: { service: true, member: true, invoice: true },
+      include: { service: true, member: true, invoice: true, assignee: true },
     });
   }
 
@@ -267,6 +270,24 @@ class AdminBookingsController {
         `現場確認金額為 NT$${dto.adjustedAmount}(訂單 ${b.orderNo}),請於 LIFF 線上簽收`,
       );
     }
+    return updated;
+  }
+
+  // 指派外包師傅(C1):指派後該師傅才能於 Mock LINE 回報此單
+  @Post(':id/assign')
+  @RequirePermissions(PERMISSIONS.BOOKING_EDIT)
+  async assign(@CurrentTenant() tenantId: string, @Param('id') id: string, @Body() dto: AssignDto) {
+    const booking = await this.prisma.booking.findFirst({ where: { id, tenantId } });
+    if (!booking) throw new NotFoundException('找不到訂單');
+    if (['COMPLETED', 'CANCELLED'].includes(booking.status)) {
+      throw new BadRequestException('已完成或已取消的訂單不可指派');
+    }
+    const worker = await this.prisma.worker.findFirst({
+      where: { id: dto.workerId, tenantId, status: 'ACTIVE' },
+    });
+    if (!worker) throw new BadRequestException('師傅不存在或已停用');
+    const updated = await this.prisma.booking.update({ where: { id }, data: { assigneeId: worker.id } });
+    await this.line.pushMessage(tenantId, worker.lineUserId, `您有新的派工:訂單 ${booking.orderNo},請於現場完成後在 LINE 回報。`);
     return updated;
   }
 

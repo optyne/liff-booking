@@ -216,4 +216,91 @@ describe('Oadpiz 清運系統 e2e', () => {
   it('權限:會員 token 不可存取後台 API', async () => {
     await request(http).get('/api/admin/bookings').set('Authorization', `Bearer ${mToken}`).expect(401);
   });
+
+  // ── C1:外包師傅 Mock LINE 回報結案(多重確認)──
+  const workerLine = `U_pw_worker_${SUFFIX}`;
+  let workerId = '';
+  let booking2Id = '';
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+  it('C1:建立師傅、第二筆預約並確認、指派師傅', async () => {
+    // 建師傅(綁定其 LINE userId)
+    const w = await request(http)
+      .post('/api/admin/workers')
+      .set('Authorization', `Bearer ${aToken}`)
+      .send({ name: '阿明師傅', lineUserId: workerLine, phone: '0933111222' })
+      .expect(201);
+    workerId = w.body.id;
+
+    // 為同一天加 11:00 時段,讓會員再下一筆單
+    await request(http)
+      .post('/api/admin/schedule/templates')
+      .set('Authorization', `Bearer ${aToken}`)
+      .send({ weekday: new Date(`${bookDate}T00:00:00.000Z`).getUTCDay(), startTime: '11:00', endTime: '12:00', capacity: 2 })
+      .expect(201);
+
+    const bk = await request(http)
+      .post('/api/liff/bookings')
+      .set('Authorization', `Bearer ${mToken}`)
+      .send({ serviceId, date: bookDate, startTime: '11:00', site: '台中市北屯區' })
+      .expect(201);
+    booking2Id = bk.body.id;
+
+    await request(http).post(`/api/admin/bookings/${booking2Id}/confirm`).set('Authorization', `Bearer ${aToken}`).expect(201);
+    const asg = await request(http)
+      .post(`/api/admin/bookings/${booking2Id}/assign`)
+      .set('Authorization', `Bearer ${aToken}`)
+      .send({ workerId })
+      .expect(201);
+    expect(asg.body.assigneeId).toBe(workerId);
+  });
+
+  it('C1:師傅可在 Mock LINE 看到指派給他的待回報任務', async () => {
+    const res = await request(http)
+      .get(`/api/mock-line/tasks?tenantSlug=${slugA}&lineUserId=${workerLine}`)
+      .expect(200);
+    expect(res.body.worker?.name).toBe('阿明師傅');
+    expect(res.body.pending.some((b: any) => b.id === booking2Id)).toBe(true);
+  });
+
+  it('C1 多重確認①:未綁定的 LINE 身分回報 → 拒絕', async () => {
+    const res = await request(http)
+      .post('/api/mock-line/webhook')
+      .send({ tenantSlug: slugA, lineUserId: 'U_stranger_999', text: '已完成', images: [PNG] })
+      .expect(201);
+    expect(res.body.ok).toBe(false);
+    expect(res.body.reply).toContain('尚未綁定');
+  });
+
+  it('C1 多重確認②:已綁定師傅但未附完工照片 → 拒絕', async () => {
+    const res = await request(http)
+      .post('/api/mock-line/webhook')
+      .send({ tenantSlug: slugA, lineUserId: workerLine, text: '已完成', images: [] })
+      .expect(201);
+    expect(res.body.ok).toBe(false);
+    expect(res.body.reply).toContain('完工照片');
+  });
+
+  it('C1 多重確認③:附照片正確回報 → 結案(completedVia=WORKER_LINE)', async () => {
+    const res = await request(http)
+      .post('/api/mock-line/webhook')
+      .send({ tenantSlug: slugA, lineUserId: workerLine, text: '已完成', images: [PNG, PNG] })
+      .expect(201);
+    expect(res.body.ok).toBe(true);
+    expect(res.body.booking.status).toBe('COMPLETED');
+
+    // 會員端查得到:已完成 + 有完工照片
+    const detail = await request(http).get(`/api/liff/bookings/${booking2Id}`).set('Authorization', `Bearer ${mToken}`).expect(200);
+    expect(detail.body.status).toBe('COMPLETED');
+    expect(detail.body.completedVia).toBe('WORKER_LINE');
+    expect(detail.body.photos.length).toBe(2);
+  });
+
+  it('C1 多重確認④:已結案再回報 → 拒絕', async () => {
+    const res = await request(http)
+      .post('/api/mock-line/webhook')
+      .send({ tenantSlug: slugA, lineUserId: workerLine, text: '已完成', images: [PNG] })
+      .expect(201);
+    expect(res.body.ok).toBe(false);
+  });
 });
